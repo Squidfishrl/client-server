@@ -99,3 +99,13 @@ void poll_data_free(struct poll_data_t *poll_data) {
 
         free(poll_data->pollfd_arr);
 }
+
+bool poll_data_has_fd(struct poll_data_t *poll_data, int fd) {
+        for (size_t i = 0; i < poll_data->conn_arr->size; ++i) {
+                if (fd == poll_data->conn_arr->arr[i]->fd) {
+                        return true;
+                }
+        }
+
+        return false;
+}

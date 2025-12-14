@@ -25,7 +25,9 @@ int poll_data_remove_conn(struct poll_data_t *poll_data, int conn_fd);
 void poll_data_free(struct poll_data_t *poll_data);
 
 bool poll_data_is_full(const struct poll_data_t *poll_data);
+bool poll_data_has_fd(struct poll_data_t *poll_data, int fd);
 size_t poll_data_get_size(const struct poll_data_t *poll_data);
+
 
 
 #endif  // !__POLLFD_UTILS_H__

@@ -3,8 +3,10 @@
 #include <stdlib.h>
 #include <sys/poll.h>
 #include <sys/socket.h>
+#include <sys/eventfd.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
+#include <time.h>
 #include <unistd.h>
 #include <err.h>
 #include <poll.h>
@@ -15,14 +17,9 @@
 
 #include "pollfd_utils.h"
 #include "client_arr.h"
+#include "client_data.h"
 
 #define MAX_WORKER_THREADS 3
-
-struct client_thread_args_t {
-        struct conn_t *conn;
-        struct protocol_header_t header;
-        char *payload;
-};
 
 
 /**
@@ -70,16 +67,37 @@ int main(int argc, char *argv[]) {
         int listen_fd = setup_listen_fd(&listen_addr, PORT, LISTEN_IP, MAX_BACKLOG_CONNS);
 
         if (-1 == listen_fd)
-                errx(-1, "setup_listen_fd");
+                errx(EXIT_FAILURE, "setup_listen_fd");
+
+        int wakeup_fd = eventfd(0, EFD_NONBLOCK);
+        if (-1 == wakeup_fd) {
+                close(listen_fd);
+                err(EXIT_FAILURE, "eventfd");
+        }
 
         struct poll_data_t fds;
-        if (-1 == poll_data_init(&fds, MAX_CONNS+1, POLLIN))
+        // 1 for listening fd and 1 for wakeup event fd
+        if (-1 == poll_data_init(&fds, MAX_CONNS+2, POLLIN)) {
+                close(listen_fd);
+                close(wakeup_fd);
                 err(EXIT_FAILURE, "poll_data_init");
+        }
 
         const struct conn_t listen_conn = {.fd = listen_fd, .address = listen_addr};
+        const struct conn_t wakeup_conn = {.fd = wakeup_fd, .address = {0}}; // address is irrelevant
+
+        // listen_conn and wakeup_conn must be on the 0th and 1st index 
+        // respectively. Don't change order.
         if (-1 == poll_data_add_conn(&fds, &listen_conn)) {
                 close(listen_fd);
-                err(EXIT_FAILURE, "poll_data_add_conn");
+                close(wakeup_fd);
+                err(EXIT_FAILURE, "poll_data_add_conn (listen_fd)");
+        }
+
+        if (-1 == poll_data_add_conn(&fds, &wakeup_conn)) {
+                close(listen_fd);
+                close(wakeup_fd);
+                err(EXIT_FAILURE, "poll_data_add_conn (wakeup_fd)");
         }
 
         printf("Server is listening on %s:%d\n", LISTEN_IP, PORT);
@@ -88,6 +106,7 @@ int main(int argc, char *argv[]) {
 
         if (0 != th_pool_init(&th_pool, MAX_WORKER_THREADS)) {
                 close(listen_fd);
+                close(wakeup_fd);
                 err(EXIT_FAILURE, "th_pool_init");
         }
 
@@ -99,31 +118,82 @@ int main(int argc, char *argv[]) {
                         break;
                 }
 
-                // if timeout is set
-                if (0 == events_count) {
-                        printf("No poll events occured during timeout\n");
-                        continue;
-                }
+                // Uncomment if timeout is set
+                //if (0 == events_count) {
+                //        printf("No poll events occured during timeout\n");
+                //        continue;
+                //}
 
                 // accept new connection
-                if (POLLIN & fds.pollfd_arr[0].revents) {
+                if (fds.pollfd_arr[0].fd == listen_fd 
+                        && POLLIN & fds.pollfd_arr[0].revents) {
                         int client_index = accept_conn(listen_fd, &fds);
 
                         if (-2 == client_index) {
                                 warnx("accept_conn");
                         } else if (client_index >= 0) {
                                 struct conn_t *client = client_arr_get(fds.conn_arr, client_index);
-                                printf("New connection from %s:%d\n",
-                                       inet_ntoa(client->address.sin_addr),
-                                       ntohs(client->address.sin_port));
+                                char ip_str[16] = {0};
+                                if (inet_ntop(client->address.sin_family,
+                                              &client->address.sin_addr,
+                                              ip_str,
+                                              sizeof(ip_str))) {
+                                        printf("[%s:%d] Connected\n", ip_str, client->address.sin_port);
+                                } else {
+                                        printf("[Error:%d] Connected\n", client->address.sin_port);
+                                }
+                        }
+
+                        --events_count;
+                }
+
+                // write client responses
+                if (fds.pollfd_arr[1].fd == wakeup_fd 
+                        && POLLIN & fds.pollfd_arr[1].revents) {
+
+                        uint64_t count;
+                        // reset event counter to 0
+                        read(wakeup_fd, &count, sizeof(count));
+
+                        struct th_response_t *th_response = NULL;
+
+                        while(NULL != (th_response = th_pool_pop_response(&th_pool))) {
+                                struct server_response_t *response = th_response->data;
+
+                                // check if client connection is open
+                                if (!poll_data_has_fd(&fds, response->sock_fd)) {
+                                        warnx("Socket closed, cannot send response");
+
+                                        free(response->payload);
+                                        free(response);
+                                        free(th_response);
+                                        continue;
+                                }
+
+                                if (sizeof(response->header) 
+                                        + response->header.length
+                                        != protocol_send_message(
+                                                response->sock_fd,
+                                                response->header.type,
+                                                response->header.length,
+                                                response->payload
+                                )) {
+                                        // error on invalid or incomplete send
+                                        warn("protocol_send_message");
+                                }
+        
+                                free(response->payload);
+                                free(response);
+                                free(th_response);
                         }
 
                         --events_count;
                 }
 
 
-                // Check each client for activity
-                for (size_t i = 1; i < poll_data_get_size(&fds) && events_count > 0; ++i) {
+                // Check each client for activity. Start from 2 to avoid listen
+                // and even fds
+                for (size_t i = 2; i < poll_data_get_size(&fds) && events_count > 0; ++i) {
                         int curr_fd = fds.pollfd_arr[i].fd;
                         int curr_events = fds.pollfd_arr[i].revents;
                         
@@ -141,6 +211,19 @@ int main(int argc, char *argv[]) {
                         );
 
                         if (NULL == buffer) {
+                                struct sockaddr_in addr = fds.conn_arr->arr[i]->address;
+
+                                char ip_str[16] = {0};
+                                if (inet_ntop(addr.sin_family,
+                                              &addr.sin_addr,
+                                              ip_str,
+                                              sizeof(ip_str))) {
+                                        printf("[%s:%d] Disconnected\n", ip_str, addr.sin_port);
+                                } else {
+                                        printf("[Error:%d] Disconnected\n", addr.sin_port);
+
+                                }
+
                                 if (-1 == poll_data_remove_conn(&fds, curr_fd)) {
                                         warn("poll_data_remove_conn");
                                 }
@@ -154,21 +237,24 @@ int main(int argc, char *argv[]) {
 
                         if (NULL == args) {
                                 warn("malloc");
-                                printf("client data ignored");
+                                printf("Client data ignored");
                                 continue;
                         }
 
                         args->conn = fds.conn_arr->arr[i];
                         args->header = recv_header;
                         args->payload = buffer;
+                        args->eventfd = wakeup_fd;
+                        args->th_pool = &th_pool;
 
-                        th_pool_add_task(&th_pool, print_msg_data, args);
+                        th_pool_add_task(&th_pool, handle_data, args);
 
                 }
         }
 
-        th_pool_free(&th_pool); // also closes threads
-        poll_data_free(&fds); // also closes fds
+        // TODO: free pending thread responses and tasks?
+        th_pool_free(&th_pool); // closes threads
+        poll_data_free(&fds); // closes fds
 
         return EXIT_SUCCESS;
 }

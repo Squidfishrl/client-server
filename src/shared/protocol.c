@@ -49,9 +49,12 @@ ssize_t protocol_send_message(int sock_fd, uint16_t type, uint16_t payload_size,
                 return -1;
         }
 
+        if (0 == payload_size)
+                return header_bytes_sent;
+
         char *buf_ptr = payload;
         // if data is odd bytes, last byte remains unchanged
-        for (int i = 0; i < header.length / 2; ++i) {
+        for (int i = 0; i < payload_size / 2; ++i) {
                 uint16_t *value = (uint16_t *)&buf_ptr[i * 2];
                 *value = htons(*value);
         }
@@ -83,7 +86,7 @@ static ssize_t receive_all(int sock_fd, void *buf, size_t size) {
                 }
 
                 if (0 == received) {
-                        printf("Connection closed\n");
+                        warnx("Connection closed");
                         break;
                 }
 
@@ -107,6 +110,10 @@ char *protocol_receive_message(int sock_fd, struct protocol_header_t *header) {
 
         header->type = ntohs(header->type);
         header->length = ntohs(header->length);
+
+        if (0 == header->length) {
+                return malloc(0);
+        }
 
         char *payload = malloc(header->length);
 
@@ -134,4 +141,20 @@ char *protocol_receive_message(int sock_fd, struct protocol_header_t *header) {
         }
 
         return payload;
+}
+
+int protocol_send_sort_request(int sock_fd, struct sorting_meta_t *sorting_data) {
+        if (sizeof(struct sorting_meta_t) + sizeof(struct protocol_header_t) !=
+                protocol_send_message(
+                        sock_fd,
+                        MSG_TYPE_SORTING_REQUEST,
+                        sizeof(struct sorting_meta_t),
+                        sorting_data
+                )
+        ) {
+
+                return -1;
+        }
+        
+        return 0;
 }

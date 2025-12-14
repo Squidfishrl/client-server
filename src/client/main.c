@@ -1,3 +1,4 @@
+#include <stdbool.h>
 #define _DEFAULT_SOURCE
 
 #include <unistd.h>
@@ -29,23 +30,47 @@ int main(int argc, char *argv[]) {
 
         char buf[128] = {0};
 
-        while (1) {
-                int size = read(STDIN_FILENO, buf, 127);
-                ssize_t bytes_sent = protocol_send_message(
-                        server.fd,
-                        PROT_HANDSHAKE_REQUEST,
-                        size,
-                        buf);
+        //while (1) {
+        //        int size = read(STDIN_FILENO, buf, 127);
+        //        ssize_t bytes_sent = protocol_send_message(
+        //                server.fd,
+        //                PROT_HANDSHAKE_REQUEST,
+        //                size,
+        //                buf);
 
-                if (-1 == bytes_sent) {
-                        break;
-                }
+        //        if (-1 == bytes_sent) {
+        //                break;
+        //        }
 
-                if (-2 == bytes_sent) {
-                        perror("protocol_send_message");
-                        break;
-                }
+        //        if (-2 == bytes_sent) {
+        //                perror("protocol_send_message");
+        //                break;
+        //        }
+        //}
+
+        read(0, buf, 10);
+
+        struct sorting_meta_t meta = {
+                .array_type = ARR_TYPE_INT32,
+                .worker_threads = 2,
+                .ascending = true,
+                .array_size = 100,
+        };
+
+        if (-1 == protocol_send_sort_request(server.fd, &meta))
+                err(EXIT_FAILURE, "protocol_send_sort_request");
+
+        struct protocol_header_t response_header;
+        char *payload = protocol_receive_message(server.fd, &response_header);
+
+        if (NULL == payload) {
+                warn("protocol_receive_message");
         }
+
+        free(payload);
+
+        read(STDIN_FILENO, buf, 10);
+
 
         if (-1 == close(server.fd)) {
                 warn("close");
