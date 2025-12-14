@@ -11,9 +11,18 @@
 #include <string.h>
 
 #include "../shared/protocol.h"
+#include "../shared/lib/th_pool.h"
 
 #include "pollfd_utils.h"
 #include "client_arr.h"
+
+#define MAX_WORKER_THREADS 3
+
+struct client_thread_args_t {
+        struct conn_t *conn;
+        struct protocol_header_t header;
+        char *payload;
+};
 
 
 /**
@@ -52,6 +61,8 @@ static int setup_listen_fd(struct sockaddr_in *addr, uint16_t port, const char *
  */
 static int accept_conn(int listen_fd, struct poll_data_t *fds);
 
+void *print_msg_data(void *args);
+
 
 int main(int argc, char *argv[]) {
 
@@ -72,6 +83,13 @@ int main(int argc, char *argv[]) {
         }
 
         printf("Server is listening on %s:%d\n", LISTEN_IP, PORT);
+
+        struct th_pool_t th_pool;
+
+        if (0 != th_pool_init(&th_pool, MAX_WORKER_THREADS)) {
+                close(listen_fd);
+                err(EXIT_FAILURE, "th_pool_init");
+        }
 
         while (1) {
                 int events_count = poll(fds.pollfd_arr, poll_data_get_size(&fds), -1);  // -1 means no timeout
@@ -109,7 +127,7 @@ int main(int argc, char *argv[]) {
                         int curr_fd = fds.pollfd_arr[i].fd;
                         int curr_events = fds.pollfd_arr[i].revents;
                         
-                        // if the event is not pollin, skip
+                        // if the event is not POLLIN, skip
                         if (!(curr_events & POLLIN)) {
                                 continue;
                         }
@@ -117,15 +135,12 @@ int main(int argc, char *argv[]) {
                         --events_count;
 
                         struct protocol_header_t recv_header;
-                        char buffer[MAX_PDU_LEN] = {0};
-
-                        ssize_t bytes_received = protocol_receive_message(
+                        char *buffer = protocol_receive_message(
                                 curr_fd,
-                                &recv_header,
-                                buffer);
+                                &recv_header
+                        );
 
-                        if (-1 == bytes_received) {
-                                perror("recv");
+                        if (NULL == buffer) {
                                 if (-1 == poll_data_remove_conn(&fds, curr_fd)) {
                                         warn("poll_data_remove_conn");
                                 }
@@ -134,22 +149,48 @@ int main(int argc, char *argv[]) {
                                 continue;
                         }
 
-                        char ip_str[16] = {0};
-                        if (inet_ntop(fds.conn_arr->arr[i]->address.sin_family,
-                                      &fds.conn_arr->arr[i]->address.sin_addr,
-                                      ip_str,
-                                      sizeof(ip_str))) {
-                                printf("[%s:%d] %.*s\n", ip_str, fds.conn_arr->arr[i]->address.sin_port,
-                                      recv_header.length, buffer);
-                        } else {
-                                printf("Cannot print IP address\n%.*s\n", recv_header.length, buffer);
+
+                        struct client_thread_args_t *args = malloc(sizeof(struct client_thread_args_t));
+
+                        if (NULL == args) {
+                                warn("malloc");
+                                printf("client data ignored");
+                                continue;
                         }
+
+                        args->conn = fds.conn_arr->arr[i];
+                        args->header = recv_header;
+                        args->payload = buffer;
+
+                        th_pool_add_task(&th_pool, print_msg_data, args);
 
                 }
         }
 
+        th_pool_free(&th_pool); // also closes threads
         poll_data_free(&fds); // also closes fds
+
         return EXIT_SUCCESS;
+}
+
+void *print_msg_data(void *args) {
+        struct client_thread_args_t *data = args;
+
+        char ip_str[16] = {0};
+        if (inet_ntop(data->conn->address.sin_family,
+                      &data->conn->address.sin_addr,
+                      ip_str,
+                      sizeof(ip_str))) {
+                printf("[%s:%d] %.*s\n", ip_str, data->conn->address.sin_port,
+                      data->header.length, data->payload);
+        } else {
+                printf("Cannot print IP address\n%.*s\n", data->header.length, data->payload);
+        }
+
+        free(data->payload);
+        free(data);
+
+        return NULL;
 }
 
 static int setup_listen_fd(struct sockaddr_in *addr, uint16_t port, const char *listen_ip, int max_backlog_conns) {

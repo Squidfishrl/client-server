@@ -21,10 +21,7 @@ struct protocol_header_t {
         uint16_t length;
 };
 
-int transmit(int dest_fd, struct protocol_header_t header, const char *data);
-char *receive(int src_fd, struct protocol_header_t *header);
-
 ssize_t protocol_send_message(int sock_fd, uint16_t type, uint16_t payload_size, void *payload);
-ssize_t protocol_receive_message(int sock_fd, struct protocol_header_t *header, void *payload);
+char *protocol_receive_message(int sock_fd, struct protocol_header_t *header);
 
 #endif // !__PROTOCOL_H__

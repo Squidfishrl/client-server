@@ -40,6 +40,11 @@ int main(int argc, char *argv[]) {
                 if (-1 == bytes_sent) {
                         break;
                 }
+
+                if (-2 == bytes_sent) {
+                        perror("protocol_send_message");
+                        break;
+                }
         }
 
         if (-1 == close(server.fd)) {

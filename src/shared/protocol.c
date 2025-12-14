@@ -93,7 +93,8 @@ static ssize_t receive_all(int sock_fd, void *buf, size_t size) {
         return total_received;
 }
 
-ssize_t protocol_receive_message(int sock_fd, struct protocol_header_t *header, void *payload) {
+// user is responsible for freeing data
+char *protocol_receive_message(int sock_fd, struct protocol_header_t *header) {
         ssize_t header_bytes_received = receive_all(sock_fd, header, sizeof(*header));
 
         if (sizeof(*header) != header_bytes_received) {
@@ -101,11 +102,18 @@ ssize_t protocol_receive_message(int sock_fd, struct protocol_header_t *header, 
                         warn("receive_all (header)");
                 }
 
-                return -1;
+                return NULL;
         }
 
         header->type = ntohs(header->type);
         header->length = ntohs(header->length);
+
+        char *payload = malloc(header->length);
+
+        if (NULL == payload) {
+                warn("malloc");
+                return NULL;
+        }
 
         ssize_t payload_bytes_received = receive_all(sock_fd, payload, header->length);
 
@@ -114,7 +122,8 @@ ssize_t protocol_receive_message(int sock_fd, struct protocol_header_t *header, 
                         warn("receive_all (payload)");
                 }
 
-                return -1;
+                free(payload);
+                return NULL;
         }
 
         char *buf_ptr = payload;
@@ -124,5 +133,5 @@ ssize_t protocol_receive_message(int sock_fd, struct protocol_header_t *header, 
                 *value = ntohs(*value);
         }
 
-        return header_bytes_received + payload_bytes_received;
+        return payload;
 }
