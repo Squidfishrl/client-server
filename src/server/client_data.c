@@ -226,15 +226,21 @@ static int handle_array_data(struct client_thread_args_t *data,
         printf("total cpu time: %f\n",  total_cpu_time );
         printf("total perceived time: %f\n", time_elapsed);
 
-        // TODO: merge each array partition. Hopefully, have a mechanism that 
-        // immediately notifies which array partitions are freed. If there's a 
-        // max limit of threads (64?) can use eventf as a bitmask to signal 
-        // which are done. Still, this will probably require polling the 
-        // eventfd as to not block
-        //
-        response->payload = output_arr;
+        // NOTE: arr must be freed when sending
+        struct sorted_arr_t *payload = malloc(sizeof(struct sorted_arr_t));
+        if (NULL == payload)
+                return -1;
+
+        payload->meta = *meta;
+        payload->time = (struct sort_time_t){
+                .cpu_time = total_cpu_time,
+                .perceived_time = time_elapsed
+        };
+        payload->arr = output_arr;
+
+        response->payload = payload;
         response->header.type = MSG_TYPE_SORTED_ARRAY_DATA;
-        response->header.length = meta->array_size * sizeof(int32_t);
+        response->header.length = meta->array_size * sizeof(int32_t) + sizeof(struct sorting_meta_t) + sizeof(struct sort_time_t);
 
         // TODO: error check
         pthread_mutex_destroy(&cpu_time_mut);

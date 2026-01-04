@@ -195,7 +195,6 @@ int protocol_send_sort_request(int sock_fd, struct sorting_meta_t *sorting_data)
 }
 
 int protocol_send_arr_data(int sock_fd, struct unsorted_arr_t *arr_data) {
-
         uint8_t type_size = protocol_arr_type_size(arr_data->meta->array_type);
         if (0 == type_size)
                 return -1;
@@ -207,6 +206,29 @@ int protocol_send_arr_data(int sock_fd, struct unsorted_arr_t *arr_data) {
                 return -1;
         if (-1 == send_payload(sock_fd, arr_data->meta, sizeof(struct sorting_meta_t)))
                 return -1;
+        if (-1 == send_payload(sock_fd, arr_data->arr, arr_byte_size))
+                return -1;
+
+        return 0;
+}
+
+int protocol_send_sorted_arr_data(int sock_fd, struct sorted_arr_t *arr_data) {
+        uint8_t type_size = protocol_arr_type_size(arr_data->meta.array_type);
+        if (0 == type_size)
+                return -1;
+
+        size_t arr_byte_size = arr_data->meta.array_size * type_size;
+        size_t payload_size = sizeof(struct sorting_meta_t) + sizeof(struct sort_time_t) + arr_byte_size;
+
+        if (-1 == send_header(sock_fd, MSG_TYPE_SORTED_ARRAY_DATA, payload_size))
+                return -1;
+
+        if (-1 == send_payload(sock_fd, &arr_data->meta, sizeof(struct sorting_meta_t)))
+                return -1;
+
+        if (-1 == send_payload(sock_fd, &arr_data->time, sizeof(struct sort_time_t)))
+                return -1;
+
         if (-1 == send_payload(sock_fd, arr_data->arr, arr_byte_size))
                 return -1;
 

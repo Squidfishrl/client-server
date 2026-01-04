@@ -169,16 +169,30 @@ int main(int argc, char *argv[]) {
                                 get_ip_str(client, ip_str, 16);
                                 printf("[%s:%d] Sent header type: %d\n", ip_str, client->address.sin_port, response->header.type);
 
-                                if (sizeof(response->header) 
-                                        + response->header.length
-                                        != protocol_send_message(
-                                                response->sock_fd,
-                                                response->header.type,
-                                                response->header.length,
-                                                response->payload
-                                )) {
-                                        // error on invalid or incomplete send
-                                        warn("protocol_send_message");
+                                switch (response->header.type) {
+                                case MSG_TYPE_SORTED_ARRAY_DATA:
+                                        if (-1 == protocol_send_sorted_arr_data(response->sock_fd, response->payload))
+                                                warn("protocol_send_sorted_arr_data");
+
+                                        for (int i = 0; i < 8; ++i) {
+                                                        printf("%d ", ((int32_t *)((struct sorted_arr_t *) response->payload)->arr)[i]);
+                                        }
+                                        printf("\n");
+
+                                        free(((struct sorted_arr_t *) response->payload)->arr);
+                                        break;
+                                default:
+                                        if (sizeof(response->header) 
+                                                + response->header.length
+                                                != protocol_send_message(
+                                                        response->sock_fd,
+                                                        response->header.type,
+                                                        response->header.length,
+                                                        response->payload
+                                        )) {
+                                                // error on invalid or incomplete send
+                                                warn("protocol_send_message");
+                                        }
                                 }
         
                                 free(response->payload);

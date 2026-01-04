@@ -38,11 +38,23 @@ struct unsorted_arr_t {
         void *arr;
 };
 
+struct sort_time_t {
+        double cpu_time;
+        double perceived_time;
+};
+
+
 struct sorting_meta_t {
         enum arr_type_e array_type;
         bool ascending;
         size_t array_size;
         uint8_t worker_threads;
+};
+
+struct sorted_arr_t {
+        struct sorting_meta_t meta;
+        struct sort_time_t time;
+        void *arr;
 };
 
 struct protocol_header_t {
@@ -52,8 +64,9 @@ struct protocol_header_t {
 
 int protocol_send_sort_request(int sock_fd, struct sorting_meta_t *sorting_data);
 
-// TODO: partial send (have timeout that works with milisec)
 int protocol_send_arr_data(int sock_fd, struct unsorted_arr_t *arr_data);
+
+int protocol_send_sorted_arr_data(int sock_fd, struct sorted_arr_t *arr_data);
 
 ssize_t protocol_send_message(int sock_fd, uint16_t type, uint16_t payload_size, void *payload);
 

@@ -107,8 +107,17 @@ int main(int argc, char *argv[]) {
                 printf("Sorting refused\n");
         } else if (response_header.type == MSG_TYPE_SORTED_ARRAY_DATA) {
                 printf("Sorting completed\n");
-                for (int i = 0; i < response_header.length / sizeof(int32_t); ++i) {
-                        printf("%d", ((int32_t *) payload)[i]);
+
+                struct sorted_arr_t *sorted_arr_data = (struct sorted_arr_t *) payload;
+                int32_t *arr = (void *) (payload + sizeof(struct sorting_meta_t) + sizeof(struct sort_time_t));
+                sorted_arr_data->arr = arr;
+
+                printf("CPU time: %f\nPerceived time: %f\n",
+                       sorted_arr_data->time.cpu_time,
+                       sorted_arr_data->time.perceived_time);
+
+                for (int i = 0; i < sorted_arr_data->meta.array_size; ++i) {
+                        printf("%d ", arr[i]);
                 }
 
                 printf("\n");
