@@ -19,8 +19,6 @@
 #include "client_arr.h"
 #include "client_data.h"
 
-#define MAX_WORKER_THREADS 3
-
 
 /**
  * @brief Create and configure a socket that is ready to accept connections.
@@ -58,6 +56,8 @@ static int setup_listen_fd(struct sockaddr_in *addr, uint16_t port, const char *
  */
 static int accept_conn(int listen_fd, struct poll_data_t *fds);
 
+
+static void get_ip_str(struct conn_t *conn, char ip_str[16], size_t str_len);
 void *print_msg_data(void *args);
 
 
@@ -100,7 +100,7 @@ int main(int argc, char *argv[]) {
                 err(EXIT_FAILURE, "poll_data_add_conn (wakeup_fd)");
         }
 
-        printf("Server is listening on %s:%d\n", LISTEN_IP, PORT);
+        printf("Listening on %s:%d\n", LISTEN_IP, PORT);
 
         struct th_pool_t th_pool;
 
@@ -134,14 +134,8 @@ int main(int argc, char *argv[]) {
                         } else if (client_index >= 0) {
                                 struct conn_t *client = client_arr_get(fds.conn_arr, client_index);
                                 char ip_str[16] = {0};
-                                if (inet_ntop(client->address.sin_family,
-                                              &client->address.sin_addr,
-                                              ip_str,
-                                              sizeof(ip_str))) {
-                                        printf("[%s:%d] Connected\n", ip_str, client->address.sin_port);
-                                } else {
-                                        printf("[Error:%d] Connected\n", client->address.sin_port);
-                                }
+                                get_ip_str(client, ip_str, 16);
+                                printf("[%s:%d] Connected\n", ip_str, client->address.sin_port);
                         }
 
                         --events_count;
@@ -161,7 +155,8 @@ int main(int argc, char *argv[]) {
                                 struct server_response_t *response = th_response->data;
 
                                 // check if client connection is open
-                                if (!poll_data_has_fd(&fds, response->sock_fd)) {
+                                struct conn_t *client = poll_data_get_by_fd(&fds, response->sock_fd);
+                                if (NULL == client) {
                                         warnx("Socket closed, cannot send response");
 
                                         free(response->payload);
@@ -169,6 +164,10 @@ int main(int argc, char *argv[]) {
                                         free(th_response);
                                         continue;
                                 }
+
+                                char ip_str[16] = {0};
+                                get_ip_str(client, ip_str, 16);
+                                printf("[%s:%d] Sent header type: %d\n", ip_str, client->address.sin_port, response->header.type);
 
                                 if (sizeof(response->header) 
                                         + response->header.length
@@ -211,18 +210,11 @@ int main(int argc, char *argv[]) {
                         );
 
                         if (NULL == buffer) {
-                                struct sockaddr_in addr = fds.conn_arr->arr[i]->address;
 
+                                struct conn_t *client = client_arr_get(fds.conn_arr, i);
                                 char ip_str[16] = {0};
-                                if (inet_ntop(addr.sin_family,
-                                              &addr.sin_addr,
-                                              ip_str,
-                                              sizeof(ip_str))) {
-                                        printf("[%s:%d] Disconnected\n", ip_str, addr.sin_port);
-                                } else {
-                                        printf("[Error:%d] Disconnected\n", addr.sin_port);
-
-                                }
+                                get_ip_str(client, ip_str, 16);
+                                printf("[%s:%d] Disconnected\n", ip_str, client->address.sin_port);
 
                                 if (-1 == poll_data_remove_conn(&fds, curr_fd)) {
                                         warn("poll_data_remove_conn");
@@ -247,8 +239,12 @@ int main(int argc, char *argv[]) {
                         args->eventfd = wakeup_fd;
                         args->th_pool = &th_pool;
 
-                        th_pool_add_task(&th_pool, handle_data, args);
+                        struct conn_t *client = client_arr_get(fds.conn_arr, i);
+                        char ip_str[16] = {0};
+                        get_ip_str(client, ip_str, 16);
+                        printf("[%s:%d] Received header type: %d\n", ip_str, client->address.sin_port, recv_header.type);
 
+                        th_pool_add_task(&th_pool, handle_data, args);
                 }
         }
 
@@ -390,3 +386,18 @@ static int accept_conn(int listen_fd, struct poll_data_t *fds) {
 
         return index;
 }
+
+static void get_ip_str(struct conn_t *conn, char ip_str[16], size_t str_len) {
+        if (str_len < 7) {
+                return;
+        }
+
+        if (inet_ntop(conn->address.sin_family,
+              &conn->address.sin_addr,
+              ip_str,
+              str_len)) {
+        } else {
+                strcpy(ip_str, "Invalid");
+        }
+}
+

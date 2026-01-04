@@ -18,6 +18,8 @@ struct th_response_t {
 };
 
 struct th_pool_t {
+        int pending_tasks;
+
         int max_threads;
         pthread_t *threads;
 
@@ -31,6 +33,8 @@ struct th_pool_t {
         pthread_mutex_t  response_queue_access_mutex;
 
         sem_t task_queue_semaphore;
+
+        pthread_cond_t cond_idle;
 };
 
 
@@ -56,7 +60,6 @@ void *th_pool_pop_response(struct th_pool_t *th_pool);
 // th_task_t->task_args or th_response_t->data, if necessary.
 int th_pool_free(struct th_pool_t *th_pool);
 
-
-void *process_request(void *arg);
+int th_pool_join(struct th_pool_t *th_pool);
 
 #endif // !__TPOOL_H__

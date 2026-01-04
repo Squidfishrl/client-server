@@ -8,18 +8,17 @@
 #define PORT 9999
 #define LISTEN_IP "127.0.0.1"
 #define MAX_CONNS 8
+#define MAX_WORKER_THREADS 16
 #define MAX_BACKLOG_CONNS 8
 
 #define PROT_VERSION 5
 
-#define PROT_HANDSHAKE_REQUEST  0x01
-#define PROT_HANDSHAKE_RESPONSE 0x02
-
 #define MAX_PDU_LEN 256
 
 #define MSG_TYPE_SORTING_REQUEST 0
-#define MSG_TYPE_SORTING_PERMIT 1
-#define MSG_TYPE_SORTING_NO_PERMIT 2
+#define MSG_TYPE_REFUSE_SORTING 1
+#define MSG_TYPE_ACCEPT_SORTING 2
+
 #define MSG_TYPE_ARRAY_DATA 3
 #define MSG_TYPE_SORTED_ARRAY_DATA 4
 
@@ -32,6 +31,11 @@ enum arr_type_e {
         ARR_TYPE_FLOAT,
 
         ARRAY_TYPE_COUNT,
+};
+
+struct unsorted_arr_t {
+        struct sorting_meta_t *meta;
+        void *arr;
 };
 
 struct sorting_meta_t {
@@ -48,9 +52,14 @@ struct protocol_header_t {
 
 int protocol_send_sort_request(int sock_fd, struct sorting_meta_t *sorting_data);
 
+// TODO: partial send (have timeout that works with milisec)
+int protocol_send_arr_data(int sock_fd, struct unsorted_arr_t *arr_data);
+
 ssize_t protocol_send_message(int sock_fd, uint16_t type, uint16_t payload_size, void *payload);
 
 // caller is responsible for freeing returned data
 char *protocol_receive_message(int sock_fd, struct protocol_header_t *header);
+
+uint8_t protocol_arr_type_size(enum arr_type_e type);
 
 #endif // !__PROTOCOL_H__

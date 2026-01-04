@@ -1,6 +1,7 @@
-#include <stdbool.h>
 #define _DEFAULT_SOURCE
 
+#include <stdbool.h>
+#include <stdint.h>
 #include <unistd.h>
 #include <netinet/in.h>
 #include <stdio.h>
@@ -67,10 +68,55 @@ int main(int argc, char *argv[]) {
                 warn("protocol_receive_message");
         }
 
+        if (response_header.type == MSG_TYPE_REFUSE_SORTING) {
+                printf("Sorting refused\n");
+        } else if (response_header.type == MSG_TYPE_ACCEPT_SORTING) {
+                printf("Sorting accepted\n");
+        }
+
+        free(payload);
+        payload = NULL;
+
+        read(0, buf, 10);
+
+        int32_t unsorted_arr[7] = {7, 3, 2 ,8, 1, 5, 2};
+        struct sorting_meta_t arr_meta = {
+                .array_type = ARR_TYPE_INT32,
+                .array_size = 7,
+                .ascending = true,
+                .worker_threads = 2,
+        };
+
+        struct unsorted_arr_t sort_payload = {
+                .arr = unsorted_arr,
+                .meta = &arr_meta,
+        };
+
+        if (-1 == protocol_send_arr_data(server.fd, &sort_payload)) {
+                err(EXIT_FAILURE, "protocol_send_arr_data");
+        }
+
+
+        payload = protocol_receive_message(server.fd, &response_header);
+
+        if (NULL == payload) {
+                warn("protocol_receive_message");
+        }
+
+        if (response_header.type == MSG_TYPE_REFUSE_SORTING) {
+                printf("Sorting refused\n");
+        } else if (response_header.type == MSG_TYPE_SORTED_ARRAY_DATA) {
+                printf("Sorting completed\n");
+                for (int i = 0; i < response_header.length / sizeof(int32_t); ++i) {
+                        printf("%d", ((int32_t *) payload)[i]);
+                }
+
+                printf("\n");
+        }
+
         free(payload);
 
-        read(STDIN_FILENO, buf, 10);
-
+        read(0, buf, 10);
 
         if (-1 == close(server.fd)) {
                 warn("close");

@@ -1,6 +1,8 @@
 COMPILER := gcc 
 DEBUGFLAGS := -g
 CFLAGS := $(DEBUGFLAGS) -c -std=c17 -Wall -Wextra -Wpedantic
+LD_SERVER_FLAGS := -lm -lc
+LD_CLIENT_FLAGS := 
 
 PROFILER := valgrind
 MEMCHECKFLAGS := --tool=memcheck --leak-check=yes --show-leak-kinds=all -s
@@ -42,7 +44,7 @@ client: $(CLIENT_APP)
 	@
 
 $(CLIENT_APP): $(SHARED_OBJS) $(CLIENT_OBJS)
-	$(COMPILER) $^ -o $@
+	$(COMPILER) $(LD_CLIENT_FLAGS) $^ -o $@
 	@echo ""
 	@echo "On successful compile, the client executable is found at ./build/client."
 	@echo ""
@@ -51,7 +53,7 @@ server: $(SERVER_APP)
 	@
 
 $(SERVER_APP): $(SHARED_OBJS) $(SERVER_OBJS)
-	$(COMPILER) $^ -o $@
+	$(COMPILER) $(LD_SERVER_FLAGS) $^ -o $@
 	@echo ""
 	@echo "On successful compile, the server executable is found at ./build/server."
 	@echo ""
