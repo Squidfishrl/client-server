@@ -13,12 +13,12 @@
 #include <string.h>
 
 #include "../shared/protocol.h"
-#include "../shared/lib/th_pool.h"
+#include "lib/th_pool.h"
 
 #include "pollfd_utils.h"
 #include "client_arr.h"
-#include "client_data.h"
-
+#include "request_handler.h"
+#include "../shared/arg_parser.h"
 
 /**
  * @brief Create and configure a socket that is ready to accept connections.
@@ -63,8 +63,21 @@ void *print_msg_data(void *args);
 
 int main(int argc, char *argv[]) {
 
+        struct config_t config = {
+                .server_listen_ip = DEFAULT_LISTEN_IP,
+                .port = DEFAULT_PORT,
+                .help_flag = 0
+        };
+
+        parse_args(argc, argv, &config);
+
+        if (true == config.help_flag) {
+                print_help(argv[0]);
+                return EXIT_SUCCESS;
+        }
+
         struct sockaddr_in listen_addr = {0};
-        int listen_fd = setup_listen_fd(&listen_addr, PORT, LISTEN_IP, MAX_BACKLOG_CONNS);
+        int listen_fd = setup_listen_fd(&listen_addr, config.port, config.server_listen_ip, MAX_BACKLOG_CONNS);
 
         if (-1 == listen_fd)
                 errx(EXIT_FAILURE, "setup_listen_fd");
@@ -100,7 +113,7 @@ int main(int argc, char *argv[]) {
                 err(EXIT_FAILURE, "poll_data_add_conn (wakeup_fd)");
         }
 
-        printf("Listening on %s:%d\n", LISTEN_IP, PORT);
+        printf("Listening on %s:%d\n", config.server_listen_ip, config.port);
 
         struct th_pool_t th_pool;
 
@@ -174,6 +187,7 @@ int main(int argc, char *argv[]) {
                                         if (-1 == protocol_send_sorted_arr_data(response->sock_fd, response->payload))
                                                 warn("protocol_send_sorted_arr_data");
 
+                                                // TODO: remove
                                         for (int i = 0; i < 8; ++i) {
                                                         printf("%d ", ((int32_t *)((struct sorted_arr_t *) response->payload)->arr)[i]);
                                         }

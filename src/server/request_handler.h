@@ -1,5 +1,5 @@
-#ifndef __CLIENT_DATA_H__
-#define __CLIENT_DATA_H__
+#ifndef __REQUEST_HANDLER_H__
+#define __REQUEST_HANDLER_H__
 
 #include "../shared/protocol.h"
 #include "../shared/conn.h"
@@ -22,4 +22,4 @@ struct server_response_t {
 
 void *handle_data(void *args);
 
-#endif // !__CLIENT_DATA_H__
+#endif // !__REQUEST_HANDLER_H__

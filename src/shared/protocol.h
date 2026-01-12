@@ -5,15 +5,15 @@
 #include <unistd.h>
 #include <stdbool.h>
 
-#define PORT 9999
-#define LISTEN_IP "127.0.0.1"
+#define DEFAULT_PORT 9999
+#define DEFAULT_LISTEN_IP "127.0.0.1"
 #define MAX_CONNS 8
 #define MAX_WORKER_THREADS 16
 #define MAX_BACKLOG_CONNS 8
 
-#define PROT_VERSION 5
+#define PROT_VERSION 11
 
-#define MAX_PDU_LEN 256
+//#define MAX_PDU_LEN 256
 
 #define MSG_TYPE_SORTING_REQUEST 0
 #define MSG_TYPE_REFUSE_SORTING 1

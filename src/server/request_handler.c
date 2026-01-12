@@ -11,8 +11,8 @@
 #include <string.h>
 #include <time.h>
 
-#include "client_data.h"
-#include "../shared/lib/th_pool.h"
+#include "request_handler.h"
+#include "lib/th_pool.h"
 
 #define BILLION 1e9
 
@@ -348,9 +348,9 @@ static void *th_merge_sort(void *arg) {
                 }
 
                 // TODO: instead of this, change the arr1 and arr2 pointers to 
-                // point to the output array. There should be logic to handle 
-                // odd and even outer loop iteration. For example, copy input 
-                // to output and start from output in one case.
+                // point to the output array every second round. There should 
+                // be logic to handle odd and even outer loop iteration. For 
+                // example, copy input to output and start from output in one case.
                 memcpy(sort_args->input_arr, sort_args->output_arr, sort_args->size * sizeof(int32_t));
 
                 //printf("\nRound Result: "); 

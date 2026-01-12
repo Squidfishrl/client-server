@@ -13,6 +13,7 @@
 
 #include "../shared/conn.h"
 #include "../shared/protocol.h"
+#include "../shared/arg_parser.h"
 
 
 // returns server socket fd on success, exits on failure, sets errno
@@ -21,8 +22,20 @@
 int connect_to_server(struct sockaddr_in *server_address, const char *ip_address, unsigned short port);
 
 int main(int argc, char *argv[]) {
+        struct config_t config = {
+                .server_listen_ip = DEFAULT_LISTEN_IP,
+                .port = DEFAULT_PORT,
+                .help_flag = 0
+        };
+
+        parse_args(argc, argv, &config);
+
+        if (true == config.help_flag) {
+                print_help(argv[0]);
+                return EXIT_SUCCESS;
+        }
         struct conn_t server;
-        server.fd = connect_to_server(&server.address, LISTEN_IP, PORT);
+        server.fd = connect_to_server(&server.address, config.server_listen_ip, config.port);
 
         if (-1 == server.fd) {
                 err(EXIT_FAILURE, "connect_to_server");
@@ -77,6 +90,7 @@ int main(int argc, char *argv[]) {
         free(payload);
         payload = NULL;
 
+        printf ("press enter to continue\n");
         read(0, buf, 10);
 
         int32_t unsorted_arr[7] = {7, 3, 2 ,8, 1, 5, 2};
@@ -110,7 +124,8 @@ int main(int argc, char *argv[]) {
 
                 struct sorted_arr_t *sorted_arr_data = (struct sorted_arr_t *) payload;
                 int32_t *arr = (void *) (payload + sizeof(struct sorting_meta_t) + sizeof(struct sort_time_t));
-                sorted_arr_data->arr = arr;
+
+                //printf("%p and %p\n", (void *)arr, sorted_arr_data->arr);
 
                 printf("CPU time: %f\nPerceived time: %f\n",
                        sorted_arr_data->time.cpu_time,
@@ -125,7 +140,6 @@ int main(int argc, char *argv[]) {
 
         free(payload);
 
-        read(0, buf, 10);
 
         if (-1 == close(server.fd)) {
                 warn("close");
