@@ -40,7 +40,7 @@ static int setup_listen_fd(struct sockaddr_in *addr, uint16_t port, const char *
 /**
  * @brief Accept a client connection and write relevant data in %clients.
  * If the server already has the maximum number of allowed connection, the 
- * connection is closed after being accepted. TODO: send a message to clien 
+ * connection is closed after being accepted. TODO: send a message to client
  * explaining that server is full
  *
  * @param clients Array structure containing client information.
@@ -186,12 +186,6 @@ int main(int argc, char *argv[]) {
                                 case MSG_TYPE_SORTED_ARRAY_DATA:
                                         if (-1 == protocol_send_sorted_arr_data(response->sock_fd, response->payload))
                                                 warn("protocol_send_sorted_arr_data");
-
-                                                // TODO: remove
-                                        for (int i = 0; i < 8; ++i) {
-                                                        printf("%d ", ((int32_t *)((struct sorted_arr_t *) response->payload)->arr)[i]);
-                                        }
-                                        printf("\n");
 
                                         free(((struct sorted_arr_t *) response->payload)->arr);
                                         break;

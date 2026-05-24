@@ -105,7 +105,6 @@ static bool is_valid_sorting_request(struct sorting_meta_t *meta) {
                 return false;
         }
 
-        // TODO: mutex protected variable in arguments that counts how many threads are remaining
         if (meta->worker_threads > MAX_WORKER_THREADS) {
                 return false;
         }
@@ -135,27 +134,34 @@ static int handle_array_data(struct client_thread_args_t *data,
 
         printf("Sorting ");
 
-        for (int i = 0; i < meta->array_size; ++i) {
-                printf("%d ", arr[i]);
-        }
+        //for (int i = 0; i < meta->array_size; ++i) {
+        //        printf("%d ", arr[i]);
+        //}
 
         printf("\n");
 
         struct th_pool_t th_pool = {0};
         // TODO: error check
-        th_pool_init(&th_pool, meta->worker_threads);
+        if (0 != th_pool_init(&th_pool, meta->worker_threads)) {
+                warn("th_pool_init");
+                return -1;
+        }
 
         struct merge_sort_args_t *args = malloc(meta->worker_threads * sizeof(struct merge_sort_args_t));
 
-        if (NULL == args)
+        if (NULL == args) {
+                warn("malloc");
                return -1; 
+        }
 
         // TODO: determine element size based on array type
         // TODO: write in response
         int32_t *output_arr = calloc(meta->array_size, sizeof(int32_t));
 
-        if (NULL == output_arr)
+        if (NULL == output_arr) {
+                warn("calloc");
                 return -1;
+        }
 
         double total_cpu_time = 0;
         pthread_mutex_t cpu_time_mut = PTHREAD_MUTEX_INITIALIZER;
@@ -174,7 +180,11 @@ static int handle_array_data(struct client_thread_args_t *data,
                 args[i].output_arr = output_arr + partition_start_index;
                 partition_start_index += partition_size;
 
-                th_pool_add_task(&th_pool, th_merge_sort, &args[i]);
+                if (0 != th_pool_add_task(&th_pool, th_merge_sort, &args[i])) {
+                        warn("th_pool_add_task");
+                        th_pool_free(&th_pool);
+                        return -1;
+                }
         }
 
         // handle last partition
@@ -185,7 +195,11 @@ static int handle_array_data(struct client_thread_args_t *data,
         args[meta->worker_threads - 1].global_cpu_time = &total_cpu_time;
         args[meta->worker_threads - 1].cpu_time_mutex = &cpu_time_mut;
 
-        th_pool_add_task(&th_pool, th_merge_sort, &args[meta->worker_threads - 1]);
+        if (0 != th_pool_add_task(&th_pool, th_merge_sort, &args[meta->worker_threads - 1])) {
+                warn("th_pool_add_task");
+                th_pool_free(&th_pool);
+                return -1;
+        }
 
         // wait for all tasks to be completed
         th_pool_join(&th_pool);
@@ -205,31 +219,40 @@ static int handle_array_data(struct client_thread_args_t *data,
 
                         arg_index += 2;
 
-                        // TODO: errorcheck
-                        th_pool_add_task(&th_pool, th_merge_sort, &args[i]);
+                        if (0 != th_pool_add_task(&th_pool, th_merge_sort, &args[i])) {
+                                warn("th_pool_add_task");
+                                th_pool_free(&th_pool);
+                                return -1;
+                        }
+
                 }
 
                 // wait for all arrays of current width to be merged
-                // TODO: errorcheck
-                th_pool_join(&th_pool);
+                if (0 != th_pool_join(&th_pool)) {
+                        warn("th_pool_join");
+                        th_pool_free(&th_pool);
+                        return -1;
+                };
         }
 
         double time_elapsed = get_wall_time() - start;
 
 
-        for (int i = 0; i < args->size; ++i) {
-                printf("%d ", output_arr[i]);
-        }
+        //for (int i = 0; i < args->size; ++i) {
+        //        printf("%d ", output_arr[i]);
+        //}
 
-        printf("\n\n");
+        //printf("\n\n");
 
-        printf("total cpu time: %f\n",  total_cpu_time );
-        printf("total perceived time: %f\n", time_elapsed);
+        //printf("total cpu time: %f\n",  total_cpu_time );
+        //printf("total perceived time: %f\n", time_elapsed);
 
         // NOTE: arr must be freed when sending
         struct sorted_arr_t *payload = malloc(sizeof(struct sorted_arr_t));
-        if (NULL == payload)
+        if (NULL == payload) {
+                warn("malloc");
                 return -1;
+        }
 
         payload->meta = *meta;
         payload->time = (struct sort_time_t){
@@ -293,6 +316,10 @@ static void *th_merge_sort(void *arg) {
         size_t arr_half_width = ceil((float) sort_args->size / 2);
 
         // arr_width is the size of the arrays being merged
+        // 1 2 3 4 5 6 7 8
+        // 1-2 3-4 5-6
+        // [1-2] [3-4]
+        //
         for (size_t arr_width = sort_args->sorted_width; arr_width <= arr_half_width; arr_width *= 2) {
                 for (size_t i = 0; i < sort_args->size; i += 2 * arr_width) {
                         const int *arr1 = sort_args->input_arr + i;
@@ -302,6 +329,7 @@ static void *th_merge_sort(void *arg) {
                         if (arr1_end > arr_end) {
                                 // this should never happen. If it does, it 
                                 // means the outer loop is set up incorrectly
+                                //printf("ERROR: outer loop is set up incorrectly\n");
                                 break;
                         } else if (arr1_end == arr_end) {
                                 // if there's no second arr (this array is 
@@ -324,27 +352,11 @@ static void *th_merge_sort(void *arg) {
                         size_t remaining_elements = arr_end - arr2 + 1;
                         size_t arr2_size = arr_width < remaining_elements ? arr_width : remaining_elements;
 
-                        //printf("[%x] [%zu size] [%zu width] Merging ", sort_args->input_arr, sort_args->size, arr_width);
-                        //for (int j = 0; j < arr1_size; ++j) {
-                        //        printf("%d ", arr1[j]);
-                        //}
-                        //printf("with ");
-                        //for (int j = 0; j < arr2_size; ++j) {
-                        //        printf("%d ", arr2[j]);
-                        //}
-                        //printf("\n");
-
                         merge(sort_args->output_arr + i,
                                arr1,
                                arr1_size,
                                arr2, arr2_size
                         );
-
-                        //for (int j = 0; j < arr2_size + arr1_size; ++j) {
-                        //        printf("%d ", (sort_args->output_arr+ i)[j]);
-                        //}
-
-                        //printf("\n"); 
                 }
 
                 // TODO: instead of this, change the arr1 and arr2 pointers to 
@@ -369,11 +381,14 @@ static void *th_merge_sort(void *arg) {
                 + (end.tv_nsec - start.tv_nsec);
 
 
-        // TODO: error check
-        pthread_mutex_lock(sort_args->cpu_time_mutex);
+        if (0 != pthread_mutex_lock(sort_args->cpu_time_mutex)) {
+                err(EXIT_FAILURE, "pthread_mutex_lock");
+        }
+        
         *sort_args->global_cpu_time += (double) cpu_ns / BILLION;
-        printf("CPU time taken: %f\n", (double) cpu_ns / BILLION);
-        pthread_mutex_unlock(sort_args->cpu_time_mutex);
+        if (0 != pthread_mutex_unlock(sort_args->cpu_time_mutex)) {
+                err(EXIT_FAILURE, "pthread_mutex_unlock");
+        }
 
         return NULL;
 }

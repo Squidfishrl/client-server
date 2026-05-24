@@ -2,7 +2,7 @@ COMPILER := gcc
 DEBUGFLAGS := -g
 CFLAGS := $(DEBUGFLAGS) -c -std=c17 -Wall -Wextra -Wpedantic
 LD_SERVER_FLAGS := -lm -lc
-LD_CLIENT_FLAGS := 
+LD_CLIENT_FLAGS := -lc
 
 PROFILER := valgrind
 MEMCHECKFLAGS := --tool=memcheck --leak-check=yes --show-leak-kinds=all -s

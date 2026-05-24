@@ -5,6 +5,7 @@
 #include <semaphore.h>
 
 #define THREADPOOL_UNINITIALIZED (struct th_pool_t) {0}
+#define THREADPOOL_THREAD_STACK_LIMIT 16*1024*1024
 
 struct th_task_t {
         void *(*task)(void *);    // task to be completed by a thread
@@ -133,6 +134,8 @@ int th_pool_join(struct th_pool_t *th_pool);
  *                -4 on both semaphore and pthread condition destruction failure
  */
 int th_pool_free(struct th_pool_t *th_pool);
+
+void th_pool_set_th_stack_limit(size_t bytes);
 
 
 #endif // !__TPOOL_H__

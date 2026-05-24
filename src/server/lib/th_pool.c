@@ -5,6 +5,8 @@
 #include <pthread.h>
 #include <semaphore.h>
 #include <stdlib.h>
+#include <sys/resource.h>
+#include <stdio.h>
 
 // Removes a task from the task queue. Thread safe. Caller is responsible for
 // freeing the returned task. Return NULL on error.
@@ -38,9 +40,16 @@ int th_pool_init(struct th_pool_t *th_pool, unsigned num_threads) {
                 return -4;
         }
 
+        // TODO: check for errors
+        //th_pool_set_th_stack_limit(th_pool->max_threads * THREADPOOL_THREAD_STACK_LIMIT);
+
+        pthread_attr_t attr;
+        pthread_attr_init(&attr);
+        //pthread_attr_setstacksize(&attr, THREADPOOL_THREAD_STACK_LIMIT);
+
         // create threads
         for (size_t i = 0; i < num_threads; ++i) {
-                if (0 != pthread_create(th_pool->threads + i, NULL, *work, th_pool)) {
+                if (0 != pthread_create(th_pool->threads + i, &attr, *work, th_pool)) {
                         int tmp_errno = errno;
                         warn("pthread_create");
 
@@ -340,7 +349,7 @@ static void *work(void *_th_pool) {
 
         if (NULL == th_pool) {
                 errno = EINVAL;
-                err(EXIT_FAILURE, "");
+                err(EXIT_FAILURE, NULL);
         }
 
         while (1) {
@@ -378,4 +387,10 @@ static void *work(void *_th_pool) {
         return NULL;
 }
 
+void th_pool_set_th_stack_limit(size_t bytes) {
+        struct rlimit rl;
+        rl.rlim_cur = bytes;
 
+        if (0 != (setrlimit(RLIMIT_STACK, &rl)))
+                err(EXIT_FAILURE, "setrlimit");
+}

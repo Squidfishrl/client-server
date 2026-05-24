@@ -15,6 +15,8 @@
 #include "../shared/protocol.h"
 #include "../shared/arg_parser.h"
 
+#include "cli.h"
+
 
 // returns server socket fd on success, exits on failure, sets errno
 // writes warnings to stderr
@@ -41,105 +43,9 @@ int main(int argc, char *argv[]) {
                 err(EXIT_FAILURE, "connect_to_server");
         }
 
+        printf("Connected to server\n");
 
-        char buf[128] = {0};
-
-        //while (1) {
-        //        int size = read(STDIN_FILENO, buf, 127);
-        //        ssize_t bytes_sent = protocol_send_message(
-        //                server.fd,
-        //                PROT_HANDSHAKE_REQUEST,
-        //                size,
-        //                buf);
-
-        //        if (-1 == bytes_sent) {
-        //                break;
-        //        }
-
-        //        if (-2 == bytes_sent) {
-        //                perror("protocol_send_message");
-        //                break;
-        //        }
-        //}
-
-        read(0, buf, 10);
-
-        struct sorting_meta_t meta = {
-                .array_type = ARR_TYPE_INT32,
-                .worker_threads = 2,
-                .ascending = true,
-                .array_size = 100,
-        };
-
-        if (-1 == protocol_send_sort_request(server.fd, &meta))
-                err(EXIT_FAILURE, "protocol_send_sort_request");
-
-        struct protocol_header_t response_header;
-        char *payload = protocol_receive_message(server.fd, &response_header);
-
-        if (NULL == payload) {
-                warn("protocol_receive_message");
-        }
-
-        if (response_header.type == MSG_TYPE_REFUSE_SORTING) {
-                printf("Sorting refused\n");
-        } else if (response_header.type == MSG_TYPE_ACCEPT_SORTING) {
-                printf("Sorting accepted\n");
-        }
-
-        free(payload);
-        payload = NULL;
-
-        printf ("press enter to continue\n");
-        read(0, buf, 10);
-
-        int32_t unsorted_arr[7] = {7, 3, 2 ,8, 1, 5, 2};
-        struct sorting_meta_t arr_meta = {
-                .array_type = ARR_TYPE_INT32,
-                .array_size = 7,
-                .ascending = true,
-                .worker_threads = 2,
-        };
-
-        struct unsorted_arr_t sort_payload = {
-                .arr = unsorted_arr,
-                .meta = &arr_meta,
-        };
-
-        if (-1 == protocol_send_arr_data(server.fd, &sort_payload)) {
-                err(EXIT_FAILURE, "protocol_send_arr_data");
-        }
-
-
-        payload = protocol_receive_message(server.fd, &response_header);
-
-        if (NULL == payload) {
-                warn("protocol_receive_message");
-        }
-
-        if (response_header.type == MSG_TYPE_REFUSE_SORTING) {
-                printf("Sorting refused\n");
-        } else if (response_header.type == MSG_TYPE_SORTED_ARRAY_DATA) {
-                printf("Sorting completed\n");
-
-                struct sorted_arr_t *sorted_arr_data = (struct sorted_arr_t *) payload;
-                int32_t *arr = (void *) (payload + sizeof(struct sorting_meta_t) + sizeof(struct sort_time_t));
-
-                //printf("%p and %p\n", (void *)arr, sorted_arr_data->arr);
-
-                printf("CPU time: %f\nPerceived time: %f\n",
-                       sorted_arr_data->time.cpu_time,
-                       sorted_arr_data->time.perceived_time);
-
-                for (int i = 0; i < sorted_arr_data->meta.array_size; ++i) {
-                        printf("%d ", arr[i]);
-                }
-
-                printf("\n");
-        }
-
-        free(payload);
-
+        start_cli(server.fd);
 
         if (-1 == close(server.fd)) {
                 warn("close");
